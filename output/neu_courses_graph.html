@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NEU Course Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a1a2e; font-family: Arial, sans-serif; overflow: hidden; width: 100vw; height: 100vh; }
+  #graph { width: 100vw; height: 100vh; }
+
+  #legend {
+    position: fixed; top: 16px; left: 16px;
+    background: rgba(15,15,35,0.92);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px; padding: 12px 16px;
+    color: white; z-index: 9999;
+  }
+  #legend h3 {
+    font-size: 10px; text-transform: uppercase;
+    letter-spacing: 1px; color: rgba(255,255,255,0.4);
+    margin-bottom: 8px;
+  }
+  .li { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; color: white; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+
+  #info-panel {
+    position: fixed; top: 16px; right: 16px;
+    background: rgba(15,15,35,0.92);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px; padding: 16px 18px;
+    color: white; z-index: 9999; width: 250px; display: none;
+  }
+  #ip-id   { font-size: 17px; font-weight: bold; margin-bottom: 3px; }
+  #ip-name { font-size: 12px; color: rgba(255,255,255,0.55); margin-bottom: 12px; }
+  .row  { font-size: 10px; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: .5px; margin: 8px 0 3px; }
+  .val  { font-size: 13px; color: white; }
+  .tag  {
+    display: inline-block; background: rgba(255,255,255,0.12);
+    border-radius: 5px; padding: 2px 7px; font-size: 11px;
+    margin: 2px 2px 2px 0; color: white;
+  }
+  .stat-row { display: flex; gap: 8px; margin-top: 12px; }
+  .stat-box { flex:1; background: rgba(255,255,255,0.07); border-radius: 8px; padding: 10px 8px; text-align: center; }
+  .stat-num { font-size: 22px; font-weight: bold; color: white; }
+  .stat-lbl { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 3px; }
+
+  #search-wrap {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 9999; display: flex; align-items: center; gap: 8px;
+  }
+  #search-input {
+    width: 260px; padding: 10px 18px; border-radius: 24px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(15,15,35,0.92); color: white; font-size: 13px; outline: none;
+  }
+  #search-input::placeholder { color: rgba(255,255,255,0.35); }
+  #reset-btn {
+    padding: 10px 16px; border-radius: 24px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(15,15,35,0.92); color: rgba(255,255,255,0.8);
+    font-size: 12px; cursor: pointer; display: none;
+  }
+  #reset-btn:hover { background: rgba(255,255,255,0.12); }
+  #footer {
+    position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.15); font-size: 10px; letter-spacing: 1px;
+    text-transform: uppercase; white-space: nowrap; z-index: 9999; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="graph"></div>
+
+<!-- Legend -->
+<div id="legend">
+  <h3>Categories</h3>
+  <div class="li"><div class="dot" style="background:#4e79a7"></div>Core CS</div>
+  <div class="li"><div class="dot" style="background:#f28e2b"></div>DS Core</div>
+  <div class="li"><div class="dot" style="background:#e15759"></div>Math</div>
+  <div class="li"><div class="dot" style="background:#76b7b2"></div>AI</div>
+  <div class="li"><div class="dot" style="background:#59a14f"></div>Elective</div>
+</div>
+
+<!-- Info Panel -->
+<div id="info-panel">
+  <div id="ip-id"></div>
+  <div id="ip-name"></div>
+  <div class="row">Category</div>
+  <div class="val" id="ip-cat"></div>
+  <div class="row">Direct prerequisites</div>
+  <div id="ip-prereqs"></div>
+  <div class="stat-row">
+    <div class="stat-box">
+      <div class="stat-num" id="ip-before">0</div>
+      <div class="stat-lbl">needed before</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num" id="ip-after">0</div>
+      <div class="stat-lbl">unlocked after</div>
+    </div>
+  </div>
+</div>
+
+<!-- Search -->
+<div id="search-wrap">
+  <input type="text" id="search-input"
+    placeholder="Search e.g. CS3000..."
+    oninput="searchCourse(this.value)" />
+  <button id="reset-btn" onclick="resetAll()">✕ Clear</button>
+</div>
+
+<div id="footer">Northeastern University &mdash; CS / DS Prerequisite Graph</div>
+
+<script>
+const NODES_DATA    = [{"id": "CS1200", "label": "CS1200", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS1200 \u2014 Leadership Skill Development (Core)", "size": 22}, {"id": "CS1210", "label": "CS1210", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS1210 \u2014 Professional Development (Core)", "size": 22}, {"id": "CS2500", "label": "CS2500", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS2500 \u2014 Fundamentals of Computer Science 1 (Core)", "size": 22}, {"id": "CS2501", "label": "CS2501", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS2501 \u2014 Lab for CS2500 (Core)", "size": 22}, {"id": "CS2510", "label": "CS2510", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS2510 \u2014 Fundamentals of Computer Science 2 (Core)", "size": 22}, {"id": "CS2511", "label": "CS2511", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS2511 \u2014 Lab for CS2510 (Core)", "size": 22}, {"id": "CS2800", "label": "CS2800", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS2800 \u2014 Logic and Computation (Core)", "size": 22}, {"id": "CS3000", "label": "CS3000", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3000 \u2014 Algorithms and Data (Core)", "size": 22}, {"id": "CS3200", "label": "CS3200", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3200 \u2014 Database Design (Core)", "size": 22}, {"id": "CS3500", "label": "CS3500", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3500 \u2014 Object-Oriented Design (Core)", "size": 22}, {"id": "CS3650", "label": "CS3650", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3650 \u2014 Computer Systems (Core)", "size": 22}, {"id": "CS3700", "label": "CS3700", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3700 \u2014 Networks and Distributed Systems (Core)", "size": 22}, {"id": "CS3800", "label": "CS3800", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS3800 \u2014 Theory of Computation (Core)", "size": 22}, {"id": "CS4100", "label": "CS4100", "color": {"background": "#76b7b2", "border": "#76b7b2", "highlight": {"background": "#76b7b2", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4100 \u2014 Artificial Intelligence (AI)", "size": 22}, {"id": "CS4120", "label": "CS4120", "color": {"background": "#76b7b2", "border": "#76b7b2", "highlight": {"background": "#76b7b2", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4120 \u2014 Natural Language Processing (AI)", "size": 22}, {"id": "CS4200", "label": "CS4200", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4200 \u2014 Computer Graphics (Elective)", "size": 22}, {"id": "CS4300", "label": "CS4300", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4300 \u2014 Information Retrieval (Elective)", "size": 22}, {"id": "CS4400", "label": "CS4400", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4400 \u2014 Programming Languages (Elective)", "size": 22}, {"id": "CS4500", "label": "CS4500", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4500 \u2014 Software Development (Core)", "size": 22}, {"id": "CS4550", "label": "CS4550", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4550 \u2014 Web Development (Elective)", "size": 22}, {"id": "CS4610", "label": "CS4610", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4610 \u2014 Compilers (Elective)", "size": 22}, {"id": "CS4700", "label": "CS4700", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4700 \u2014 Network Fundamentals (Elective)", "size": 22}, {"id": "CS4800", "label": "CS4800", "color": {"background": "#59a14f", "border": "#59a14f", "highlight": {"background": "#59a14f", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS4800 \u2014 Algorithms (Elective)", "size": 22}, {"id": "CS5100", "label": "CS5100", "color": {"background": "#76b7b2", "border": "#76b7b2", "highlight": {"background": "#76b7b2", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS5100 \u2014 Foundations of AI (AI)", "size": 22}, {"id": "CS5200", "label": "CS5200", "color": {"background": "#4e79a7", "border": "#4e79a7", "highlight": {"background": "#4e79a7", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "CS5200 \u2014 Database Management Systems (Core)", "size": 22}, {"id": "DS2000", "label": "DS2000", "color": {"background": "#f28e2b", "border": "#f28e2b", "highlight": {"background": "#f28e2b", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "DS2000 \u2014 Programming with Data (DS Core)", "size": 22}, {"id": "DS2001", "label": "DS2001", "color": {"background": "#f28e2b", "border": "#f28e2b", "highlight": {"background": "#f28e2b", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "DS2001 \u2014 Programming with Data Lab (DS Core)", "size": 22}, {"id": "DS3000", "label": "DS3000", "color": {"background": "#f28e2b", "border": "#f28e2b", "highlight": {"background": "#f28e2b", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "DS3000 \u2014 Foundations of Data Science (DS Core)", "size": 22}, {"id": "DS4200", "label": "DS4200", "color": {"background": "#f28e2b", "border": "#f28e2b", "highlight": {"background": "#f28e2b", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "DS4200 \u2014 Information Presentation and Visualization (DS Core)", "size": 22}, {"id": "DS4300", "label": "DS4300", "color": {"background": "#f28e2b", "border": "#f28e2b", "highlight": {"background": "#f28e2b", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "DS4300 \u2014 Large Scale Information Storage (DS Core)", "size": 22}, {"id": "MATH1341", "label": "MATH1341", "color": {"background": "#e15759", "border": "#e15759", "highlight": {"background": "#e15759", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "MATH1341 \u2014 Calculus 1 (Math)", "size": 22}, {"id": "MATH1342", "label": "MATH1342", "color": {"background": "#e15759", "border": "#e15759", "highlight": {"background": "#e15759", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "MATH1342 \u2014 Calculus 2 (Math)", "size": 22}, {"id": "MATH2331", "label": "MATH2331", "color": {"background": "#e15759", "border": "#e15759", "highlight": {"background": "#e15759", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "MATH2331 \u2014 Linear Algebra (Math)", "size": 22}, {"id": "MATH3081", "label": "MATH3081", "color": {"background": "#e15759", "border": "#e15759", "highlight": {"background": "#e15759", "border": "#ffffff"}}, "font": {"color": "white", "size": 13}, "title": "MATH3081 \u2014 Probability and Statistics (Math)", "size": 22}];
+const EDGES_DATA    = [{"id": 0, "from": "CS2500", "to": "CS2501"}, {"id": 1, "from": "CS2500", "to": "CS2510"}, {"id": 2, "from": "CS2500", "to": "CS2800"}, {"id": 3, "from": "CS2500", "to": "DS3000"}, {"id": 4, "from": "CS2510", "to": "CS2511"}, {"id": 5, "from": "CS2510", "to": "CS3000"}, {"id": 6, "from": "CS2510", "to": "CS3200"}, {"id": 7, "from": "CS2510", "to": "CS3500"}, {"id": 8, "from": "CS2510", "to": "CS3650"}, {"id": 9, "from": "CS2800", "to": "CS3000"}, {"id": 10, "from": "CS2800", "to": "CS3650"}, {"id": 11, "from": "CS2800", "to": "CS3800"}, {"id": 12, "from": "CS3000", "to": "CS3800"}, {"id": 13, "from": "CS3000", "to": "CS4100"}, {"id": 14, "from": "CS3000", "to": "CS4300"}, {"id": 15, "from": "CS3000", "to": "CS4400"}, {"id": 16, "from": "CS3000", "to": "CS4800"}, {"id": 17, "from": "CS3000", "to": "CS5100"}, {"id": 18, "from": "CS3200", "to": "CS4300"}, {"id": 19, "from": "CS3200", "to": "CS5200"}, {"id": 20, "from": "CS3200", "to": "DS4300"}, {"id": 21, "from": "CS3500", "to": "CS4200"}, {"id": 22, "from": "CS3500", "to": "CS4400"}, {"id": 23, "from": "CS3500", "to": "CS4500"}, {"id": 24, "from": "CS3500", "to": "CS4550"}, {"id": 25, "from": "CS3500", "to": "DS4200"}, {"id": 26, "from": "CS3650", "to": "CS3700"}, {"id": 27, "from": "CS3650", "to": "CS4200"}, {"id": 28, "from": "CS3650", "to": "CS4610"}, {"id": 29, "from": "CS3700", "to": "CS4700"}, {"id": 30, "from": "CS3800", "to": "CS4610"}, {"id": 31, "from": "CS3800", "to": "CS5100"}, {"id": 32, "from": "CS4100", "to": "CS4120"}, {"id": 33, "from": "DS2000", "to": "DS2001"}, {"id": 34, "from": "DS2000", "to": "DS3000"}, {"id": 35, "from": "DS3000", "to": "DS4200"}, {"id": 36, "from": "DS3000", "to": "DS4300"}, {"id": 37, "from": "MATH1341", "to": "MATH1342"}, {"id": 38, "from": "MATH1342", "to": "MATH2331"}, {"id": 39, "from": "MATH1342", "to": "MATH3081"}];
+const ancestorMap   = {"CS1200": {"ancestors": [], "descendants": []}, "CS1210": {"ancestors": [], "descendants": []}, "CS2500": {"ancestors": [], "descendants": ["CS5100", "CS3200", "CS4610", "CS3700", "CS4100", "CS2511", "DS4300", "DS3000", "CS3800", "CS4400", "CS2501", "CS5200", "CS4500", "CS4800", "DS4200", "CS4550", "CS2800", "CS2510", "CS3000", "CS4700", "CS3500", "CS3650", "CS4300", "CS4200", "CS4120"]}, "CS2501": {"ancestors": ["CS2500"], "descendants": []}, "CS2510": {"ancestors": ["CS2500"], "descendants": ["CS5100", "CS3200", "CS4610", "CS3700", "CS4100", "CS2511", "DS4300", "CS3800", "CS4400", "CS5200", "CS4500", "CS4800", "DS4200", "CS4550", "CS3000", "CS4700", "CS3500", "CS3650", "CS4300", "CS4200", "CS4120"]}, "CS2511": {"ancestors": ["CS2500", "CS2510"], "descendants": []}, "CS2800": {"ancestors": ["CS2500"], "descendants": ["CS4200", "CS3000", "CS5100", "CS4700", "CS4400", "CS3650", "CS4300", "CS4800", "CS4610", "CS3800", "CS3700", "CS4120", "CS4100"]}, "CS3000": {"ancestors": ["CS2500", "CS2510", "CS2800"], "descendants": ["CS5100", "CS4400", "CS4610", "CS4800", "CS4300", "CS3800", "CS4120", "CS4100"]}, "CS3200": {"ancestors": ["CS2500", "CS2510"], "descendants": ["CS5200", "DS4300", "CS4300"]}, "CS3500": {"ancestors": ["CS2500", "CS2510"], "descendants": ["CS4550", "CS4400", "CS4200", "DS4200", "CS4500"]}, "CS3650": {"ancestors": ["CS2500", "CS2510", "CS2800"], "descendants": ["CS4200", "CS4610", "CS3700", "CS4700"]}, "CS3700": {"ancestors": ["CS2500", "CS2510", "CS3650", "CS2800"], "descendants": ["CS4700"]}, "CS3800": {"ancestors": ["CS2500", "CS2510", "CS3000", "CS2800"], "descendants": ["CS4610", "CS5100"]}, "CS4100": {"ancestors": ["CS2500", "CS2510", "CS3000", "CS2800"], "descendants": ["CS4120"]}, "CS4120": {"ancestors": ["CS2510", "CS3000", "CS2500", "CS4100", "CS2800"], "descendants": []}, "CS4200": {"ancestors": ["CS2510", "CS2500", "CS3500", "CS3650", "CS2800"], "descendants": []}, "CS4300": {"ancestors": ["CS2510", "CS3000", "CS2500", "CS3200", "CS2800"], "descendants": []}, "CS4400": {"ancestors": ["CS2510", "CS3000", "CS2500", "CS3500", "CS2800"], "descendants": []}, "CS4500": {"ancestors": ["CS2500", "CS2510", "CS3500"], "descendants": []}, "CS4550": {"ancestors": ["CS2500", "CS2510", "CS3500"], "descendants": []}, "CS4610": {"ancestors": ["CS2510", "CS3000", "CS2500", "CS3650", "CS3800", "CS2800"], "descendants": []}, "CS4700": {"ancestors": ["CS2510", "CS2500", "CS3650", "CS3700", "CS2800"], "descendants": []}, "CS4800": {"ancestors": ["CS2500", "CS2510", "CS3000", "CS2800"], "descendants": []}, "CS5100": {"ancestors": ["CS2510", "CS3000", "CS2500", "CS3800", "CS2800"], "descendants": []}, "CS5200": {"ancestors": ["CS3200", "CS2510", "CS2500"], "descendants": []}, "DS2000": {"ancestors": [], "descendants": ["DS4200", "DS2001", "DS4300", "DS3000"]}, "DS2001": {"ancestors": ["DS2000"], "descendants": []}, "DS3000": {"ancestors": ["CS2500", "DS2000"], "descendants": ["DS4300", "DS4200"]}, "DS4200": {"ancestors": ["CS2510", "DS3000", "CS2500", "CS3500", "DS2000"], "descendants": []}, "DS4300": {"ancestors": ["CS2510", "DS3000", "CS2500", "CS3200", "DS2000"], "descendants": []}, "MATH1341": {"ancestors": [], "descendants": ["MATH2331", "MATH3081", "MATH1342"]}, "MATH1342": {"ancestors": ["MATH1341"], "descendants": ["MATH3081", "MATH2331"]}, "MATH2331": {"ancestors": ["MATH1341", "MATH1342"], "descendants": []}, "MATH3081": {"ancestors": ["MATH1341", "MATH1342"], "descendants": []}};
+const courseData    = {"CS1200": {"name": "Leadership Skill Development", "category": "Core", "prereqs": NaN}, "CS1210": {"name": "Professional Development", "category": "Core", "prereqs": NaN}, "CS2500": {"name": "Fundamentals of Computer Science 1", "category": "Core", "prereqs": NaN}, "CS2501": {"name": "Lab for CS2500", "category": "Core", "prereqs": "CS2500"}, "CS2510": {"name": "Fundamentals of Computer Science 2", "category": "Core", "prereqs": "CS2500"}, "CS2511": {"name": "Lab for CS2510", "category": "Core", "prereqs": "CS2510"}, "CS2800": {"name": "Logic and Computation", "category": "Core", "prereqs": "CS2500"}, "CS3000": {"name": "Algorithms and Data", "category": "Core", "prereqs": "CS2510;CS2800"}, "CS3200": {"name": "Database Design", "category": "Core", "prereqs": "CS2510"}, "CS3500": {"name": "Object-Oriented Design", "category": "Core", "prereqs": "CS2510"}, "CS3650": {"name": "Computer Systems", "category": "Core", "prereqs": "CS2510;CS2800"}, "CS3700": {"name": "Networks and Distributed Systems", "category": "Core", "prereqs": "CS3650"}, "CS3800": {"name": "Theory of Computation", "category": "Core", "prereqs": "CS2800;CS3000"}, "CS4100": {"name": "Artificial Intelligence", "category": "AI", "prereqs": "CS3000"}, "CS4120": {"name": "Natural Language Processing", "category": "AI", "prereqs": "CS4100"}, "CS4200": {"name": "Computer Graphics", "category": "Elective", "prereqs": "CS3500;CS3650"}, "CS4300": {"name": "Information Retrieval", "category": "Elective", "prereqs": "CS3000;CS3200"}, "CS4400": {"name": "Programming Languages", "category": "Elective", "prereqs": "CS3000;CS3500"}, "CS4500": {"name": "Software Development", "category": "Core", "prereqs": "CS3500"}, "CS4550": {"name": "Web Development", "category": "Elective", "prereqs": "CS3500"}, "CS4610": {"name": "Compilers", "category": "Elective", "prereqs": "CS3800;CS3650"}, "CS4700": {"name": "Network Fundamentals", "category": "Elective", "prereqs": "CS3700"}, "CS4800": {"name": "Algorithms", "category": "Elective", "prereqs": "CS3000"}, "CS5100": {"name": "Foundations of AI", "category": "AI", "prereqs": "CS3000;CS3800"}, "CS5200": {"name": "Database Management Systems", "category": "Core", "prereqs": "CS3200"}, "DS2000": {"name": "Programming with Data", "category": "DS Core", "prereqs": NaN}, "DS2001": {"name": "Programming with Data Lab", "category": "DS Core", "prereqs": "DS2000"}, "DS3000": {"name": "Foundations of Data Science", "category": "DS Core", "prereqs": "CS2500;DS2000"}, "DS4200": {"name": "Information Presentation and Visualization", "category": "DS Core", "prereqs": "DS3000;CS3500"}, "DS4300": {"name": "Large Scale Information Storage", "category": "DS Core", "prereqs": "DS3000;CS3200"}, "MATH1341": {"name": "Calculus 1", "category": "Math", "prereqs": NaN}, "MATH1342": {"name": "Calculus 2", "category": "Math", "prereqs": "MATH1341"}, "MATH2331": {"name": "Linear Algebra", "category": "Math", "prereqs": "MATH1342"}, "MATH3081": {"name": "Probability and Statistics", "category": "Math", "prereqs": "MATH1342"}};
+
+const nodes   = new vis.DataSet(NODES_DATA);
+const edges   = new vis.DataSet(EDGES_DATA);
+const container = document.getElementById('graph');
+
+const options = {
+  physics: {
+    enabled: true,
+    stabilization: { iterations: 300 },
+    barnesHut: {
+      gravitationalConstant: -8000,
+      springLength: 160,
+      springConstant: 0.05
+    }
+  },
+  edges: {
+    arrows: { to: { enabled: true, scaleFactor: 0.7 } },
+    color:  { color: "#888888" },
+    smooth: { type: "curvedCW", roundness: 0.2 },
+    width: 1.5
+  },
+  nodes: {
+    shape: "dot",
+    borderWidth: 2,
+    shadow: false
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 100,
+    keyboard: true
+  }
+};
+
+const network = new vis.Network(container, { nodes, edges }, options);
+
+const origColors = {};
+NODES_DATA.forEach(n => { origColors[n.id] = n.color; });
+
+network.on("click", params => {
+  if (params.nodes.length > 0) {
+    const id = params.nodes[0];
+    highlight(id);
+    showPanel(id);
+    document.getElementById('reset-btn').style.display = 'block';
+  } else {
+    resetAll();
+  }
+});
+
+function highlight(nodeId) {
+  const rel  = ancestorMap[nodeId] || {};
+  const keep = new Set([nodeId, ...(rel.ancestors||[]), ...(rel.descendants||[])]);
+  const updates = NODES_DATA.map(n => ({
+    id:    n.id,
+    color: keep.has(n.id)
+      ? origColors[n.id]
+      : { background:'#222235', border:'#33334a' },
+    font:  { color: keep.has(n.id) ? 'white' : '#3a3a55', size: 13 }
+  }));
+  nodes.update(updates);
+}
+
+function showPanel(nodeId) {
+  const d = courseData[nodeId];
+  if (!d) return;
+  document.getElementById('ip-id').textContent   = nodeId;
+  document.getElementById('ip-name').textContent = d.name;
+  document.getElementById('ip-cat').textContent  = d.category;
+
+  const prereqHtml = d.prereqs === 'None'
+    ? '<span style="color:rgba(255,255,255,0.35);font-size:12px">None</span>'
+    : d.prereqs.split(';').map(p => '<span class="tag">' + p.trim() + '</span>').join('');
+  document.getElementById('ip-prereqs').innerHTML = prereqHtml;
+
+  const anc = (ancestorMap[nodeId]||{}).ancestors   || [];
+  const des = (ancestorMap[nodeId]||{}).descendants || [];
+  document.getElementById('ip-before').textContent = anc.length;
+  document.getElementById('ip-after').textContent  = des.length;
+  document.getElementById('info-panel').style.display = 'block';
+}
+
+function resetAll() {
+  const updates = NODES_DATA.map(n => ({
+    id: n.id, color: origColors[n.id], font: { color:'white', size:13 }
+  }));
+  nodes.update(updates);
+  document.getElementById('info-panel').style.display = 'none';
+  document.getElementById('reset-btn').style.display  = 'none';
+  document.getElementById('search-input').value = '';
+}
+
+function searchCourse(q) {
+  if (!q) { resetAll(); return; }
+  const match = NODES_DATA.find(n => n.id.toLowerCase().includes(q.toLowerCase()));
+  if (match) {
+    highlight(match.id);
+    showPanel(match.id);
+    network.focus(match.id, { scale: 1.3, animation: { duration: 500 } });
+    document.getElementById('reset-btn').style.display = 'block';
+  }
+}
+</script>
+</body>
+</html>

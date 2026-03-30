@@ -1,0 +1,35 @@
+course_id,course_name,category,prereqs
+CS1200,Leadership Skill Development,Core,None
+CS1210,Professional Development,Core,None
+CS2500,Fundamentals of Computer Science 1,Core,None
+CS2501,Lab for CS2500,Core,CS2500
+CS2510,Fundamentals of Computer Science 2,Core,CS2500
+CS2511,Lab for CS2510,Core,CS2510
+CS2800,Logic and Computation,Core,CS2500
+CS3000,Algorithms and Data,Core,CS2510;CS2800
+CS3200,Database Design,Core,CS2510
+CS3500,Object-Oriented Design,Core,CS2510
+CS3650,Computer Systems,Core,CS2510;CS2800
+CS3700,Networks and Distributed Systems,Core,CS3650
+CS3800,Theory of Computation,Core,CS2800;CS3000
+CS4100,Artificial Intelligence,AI,CS3000
+CS4120,Natural Language Processing,AI,CS4100
+CS4200,Computer Graphics,Elective,CS3500;CS3650
+CS4300,Information Retrieval,Elective,CS3000;CS3200
+CS4400,Programming Languages,Elective,CS3000;CS3500
+CS4500,Software Development,Core,CS3500
+CS4550,Web Development,Elective,CS3500
+CS4610,Compilers,Elective,CS3800;CS3650
+CS4700,Network Fundamentals,Elective,CS3700
+CS4800,Algorithms,Elective,CS3000
+CS5100,Foundations of AI,AI,CS3000;CS3800
+CS5200,Database Management Systems,Core,CS3200
+DS2000,Programming with Data,DS Core,None
+DS2001,Programming with Data Lab,DS Core,DS2000
+DS3000,Foundations of Data Science,DS Core,CS2500;DS2000
+DS4200,Information Presentation and Visualization,DS Core,DS3000;CS3500
+DS4300,Large Scale Information Storage,DS Core,DS3000;CS3200
+MATH1341,Calculus 1,Math,None
+MATH1342,Calculus 2,Math,MATH1341
+MATH2331,Linear Algebra,Math,MATH1342
+MATH3081,Probability and Statistics,Math,MATH1342
