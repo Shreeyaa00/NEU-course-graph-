@@ -15,4 +15,5 @@ course prerequisite relationships.
 
 ## How to Run
 pip install streamlit networkx pyvis pandas
+
 streamlit run app.py
